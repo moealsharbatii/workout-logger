@@ -90,6 +90,7 @@ export default function App() {
 
       <TextInput
         style={styles.input}
+        aria-label="Exercise"
         placeholder="Exercise (e.g. Squat)"
         value={exercise}
         onChangeText={setExercise}
@@ -123,7 +124,7 @@ export default function App() {
 
       {error !== "" && <Text style={styles.error}>{error}</Text>}
 
-      <Pressable style={styles.button} onPress={logSet}>
+      <Pressable style={styles.button} role="button" onPress={logSet}>
         <Text style={styles.buttonText}>Log set</Text>
       </Pressable>
 
@@ -136,7 +137,11 @@ export default function App() {
         renderItem={({ item, index }) => (
           <View style={styles.setRow}>
             <Text>{formatSet(item, index + 1)}</Text>
-            <Pressable onPress={() => deleteSet(item.id)}>
+            <Pressable
+              role="button"
+              aria-label={`Delete ${item.exercise} ${formatSet(item, index + 1)}`}
+              onPress={() => deleteSet(item.id)}
+            >
               <Text style={styles.delete}>Delete</Text>
             </Pressable>
           </View>
@@ -163,6 +168,7 @@ function LabelledInput(props: {
       <Text style={styles.label}>{props.label}</Text>
       <TextInput
         style={styles.input}
+        aria-label={props.label}
         keyboardType={props.keyboard}
         value={props.value}
         onChangeText={props.onChange}
