@@ -1,6 +1,6 @@
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
-import { loadSets, saveSets } from "./src/storage";
+import { loadSets, saveSets } from "../storage";
 import {
   Pressable,
   SectionList,
@@ -16,9 +16,9 @@ import {
   groupByExercise,
   removeSet,
   dateKey,
-} from "./src/sets";
+} from "../sets";
 
-export default function App() {
+export default function WorkoutScreen() {
   // What's currently typed in the form
   const [exercise, setExercise] = useState("");
   const [weight, setWeight] = useState("");
@@ -86,7 +86,7 @@ export default function App() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Today's workout</Text>
+      <Text style={styles.title}>{"Today's workout"}</Text>
 
       <TextInput
         style={styles.input}
