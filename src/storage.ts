@@ -1,20 +1,24 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { LoggedSet } from "./sets";
+import { Workout } from "./workouts";
 
-const KEY = "sets"
+const KEY = "workouts";
 
-export async function saveSets(sets: LoggedSet[]): Promise<void> {
-  const text = JSON.stringify(sets)
-  await AsyncStorage.setItem(KEY, text)
+// Before Workouts existed, loose sets were saved under this key.
+// That data was only test data, so it is deleted rather than converted (ADR 0001).
+const OLD_SETS_KEY = "sets";
+
+export async function saveWorkouts(workouts: Workout[]): Promise<void> {
+  await AsyncStorage.setItem(KEY, JSON.stringify(workouts));
 }
 
-export async function loadSets(): Promise<LoggedSet[]> {
+export async function loadWorkouts(): Promise<Workout[]> {
   try {
-    const result = await AsyncStorage.getItem(KEY)
+    await AsyncStorage.removeItem(OLD_SETS_KEY);
 
-    if (result == null) return []
-    return JSON.parse(result)
-  } catch (error) {
-    return []
+    const result = await AsyncStorage.getItem(KEY);
+    if (result == null) return [];
+    return JSON.parse(result);
+  } catch {
+    return [];
   }
 }

@@ -4,6 +4,7 @@ test("logging a set shows it under its exercise", async ({ page }) => {
   await page.goto("/");
 
   // Each test starts in a fresh browser, so nothing is saved yet.
+  await page.getByRole("button", { name: "Start workout" }).click();
   await expect(page.getByText("No sets logged yet.")).toBeVisible();
 
   await page.getByLabel("Exercise").fill("Squat");

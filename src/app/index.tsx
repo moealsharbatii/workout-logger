@@ -1,7 +1,8 @@
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
-import { loadSets, saveSets } from "../storage";
+import { useCallback, useEffect, useState } from "react";
+import { loadWorkouts, saveWorkouts } from "../storage";
 import {
+  AppState,
   Pressable,
   SectionList,
   StyleSheet,
@@ -9,14 +10,17 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { formatSet, LoggedSet, validateSet, groupByExercise } from "../sets";
 import {
-  formatSet,
-  LoggedSet,
-  validateSet,
-  groupByExercise,
-  removeSet,
-  dateKey,
-} from "../sets";
+  activeWorkout,
+  addSets,
+  finishStaleWorkout,
+  finishWorkout,
+  isStale,
+  removeSetFromWorkout,
+  startWorkout,
+  Workout,
+} from "../workouts";
 
 export default function WorkoutScreen() {
   // What's currently typed in the form
@@ -28,13 +32,19 @@ export default function WorkoutScreen() {
 
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
-  const [sets, setSets] = useState<LoggedSet[]>([]);
+  const [workouts, setWorkouts] = useState<Workout[]>([]);
+
+  // The id of the Active Workout once the lifter has said "Keep going" to it,
+  // so they are not asked again every time they come back to the app.
+  const [keptGoing, setKeptGoing] = useState<string | null>(null);
+  // Bumped whenever the app comes back to the foreground, so staleness is
+  // checked against the time now, not the time the screen was first drawn.
+  const [checkedAt, setCheckedAt] = useState(() => Date.now());
 
   useEffect(() => {
     async function load() {
-      const saved = await loadSets();
-
-      setSets(saved);
+      setWorkouts(await loadWorkouts());
+      setCheckedAt(Date.now());
       setLoaded(true);
     }
     load();
@@ -42,14 +52,27 @@ export default function WorkoutScreen() {
 
   useEffect(() => {
     if (!loaded) return;
+    saveWorkouts(workouts);
+  }, [workouts, loaded]);
 
-    async function save() {
-      await saveSets(sets);
-    }
-    save();
-  }, [sets, loaded]);
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") setCheckedAt(Date.now());
+    });
+    return () => subscription.remove();
+  }, []);
 
-  function logSet() {
+  const active = activeWorkout(workouts);
+  const askToFinish =
+    active !== undefined && active.id !== keptGoing && isStale(active, checkedAt);
+
+  const start = useCallback(() => {
+    setWorkouts((current) => startWorkout(current, Date.now()));
+  }, []);
+
+  const logSet = useCallback(() => {
+    if (!active) return;
+
     const result = validateSet({ exercise, weight, reps, rpe, sets: setCount });
     if (!result.ok) {
       setError(result.error);
@@ -60,33 +83,82 @@ export default function WorkoutScreen() {
     const now = Date.now();
     const newSets: LoggedSet[] = [];
     for (let i = 0; i < result.count; i++) {
-      newSets.push({
-        id: `${now}-${i}`,
-        date: dateKey(new Date()),
-        ...result.set,
-      });
+      newSets.push({ id: `${now}-${i}`, loggedAt: now, ...result.set });
     }
-    setSets([...sets, ...newSets]);
+    setWorkouts(addSets(workouts, active.id, newSets));
 
     // The form keeps its values on purpose: the next set is usually the same
     // exercise and weight, so only small edits are needed. Sets goes back to 1.
     setSetCount("1");
-  }
+  }, [active, exercise, weight, reps, rpe, setCount, workouts]);
 
   function deleteSet(id: string) {
-    setSets(removeSet(sets, id));
+    if (!active) return;
+    setWorkouts(removeSetFromWorkout(workouts, active.id, id));
   }
 
-  const today = dateKey(new Date());
-  const todaysSets = sets.filter((set) => set.date === today);
-  const sections = groupByExercise(todaysSets).map((group) => ({
+  const finish = useCallback(() => {
+    if (!active) return;
+    setWorkouts(finishWorkout(workouts, active.id, Date.now()));
+  }, [active, workouts]);
+
+  if (!loaded) return <View style={styles.container} />;
+
+  if (active && askToFinish) {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.title}>Workout</Text>
+        <Text style={styles.prompt}>
+          You still have a workout open from {formatDateTime(active.startedAt)}. Finish it?
+        </Text>
+        <Pressable
+          style={styles.button}
+          role="button"
+          onPress={() => setWorkouts(finishStaleWorkout(workouts, active.id))}
+        >
+          <Text style={styles.buttonText}>Finish</Text>
+        </Pressable>
+        <Pressable
+          style={styles.secondaryButton}
+          role="button"
+          onPress={() => setKeptGoing(active.id)}
+        >
+          <Text style={styles.secondaryButtonText}>Keep going</Text>
+        </Pressable>
+        <StatusBar style="auto" />
+      </View>
+    );
+  }
+
+  if (!active) {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.title}>Workout</Text>
+        <Text style={styles.empty}>No workout running.</Text>
+        <Pressable style={[styles.button, styles.spaced]} role="button" onPress={start}>
+          <Text style={styles.buttonText}>Start workout</Text>
+        </Pressable>
+        <StatusBar style="auto" />
+      </View>
+    );
+  }
+
+  const sections = groupByExercise(active.sets).map((group) => ({
     title: group.exercise,
     data: group.sets,
   }));
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>{"Today's workout"}</Text>
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.title}>Workout</Text>
+          <Text style={styles.started}>Started {formatDateTime(active.startedAt)}</Text>
+        </View>
+        <Pressable style={styles.finishButton} role="button" onPress={finish}>
+          <Text style={styles.secondaryButtonText}>Finish workout</Text>
+        </Pressable>
+      </View>
 
       <TextInput
         style={styles.input}
@@ -156,6 +228,14 @@ export default function WorkoutScreen() {
   );
 }
 
+// "Thu 10 Dec, 18:05" in the phone's own language and clock style.
+function formatDateTime(ms: number): string {
+  const date = new Date(ms);
+  const day = date.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  const time = date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  return `${day}, ${time}`;
+}
+
 // A small number box with its label above it, used for kg, reps, RPE and sets.
 function LabelledInput(props: {
   label: string;
@@ -184,7 +264,15 @@ const styles = StyleSheet.create({
     paddingTop: 64,
     paddingHorizontal: 16,
   },
-  title: { fontSize: 24, fontWeight: "700", marginBottom: 16 },
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    marginBottom: 16,
+  },
+  title: { fontSize: 24, fontWeight: "700" },
+  started: { color: "#555", marginTop: 4 },
+  prompt: { fontSize: 16, marginTop: 16, marginBottom: 16 },
   row: { flexDirection: "row", gap: 8 },
   small: { flex: 1 },
   label: { fontSize: 12, color: "#555", marginBottom: 4 },
@@ -204,7 +292,23 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 16,
   },
+  spaced: { marginTop: 16 },
   buttonText: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  secondaryButton: {
+    borderWidth: 1,
+    borderColor: "#111",
+    borderRadius: 8,
+    padding: 14,
+    alignItems: "center",
+  },
+  finishButton: {
+    borderWidth: 1,
+    borderColor: "#111",
+    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  secondaryButtonText: { color: "#111", fontSize: 16, fontWeight: "600" },
   setRow: {
     flexDirection: "row",
     justifyContent: "space-between",

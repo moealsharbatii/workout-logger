@@ -77,7 +77,7 @@ describe('setNumber', () => {
     weightKg: 100,
     reps: 5,
     rpe: 8,
-    date: "2026-11-25"
+    loggedAt: 0
   });
 
   it('numbers sets separately for each exercise', () => {
@@ -99,7 +99,7 @@ describe('formatSet', () => {
       weightKg: 140,
       reps: 5,
       rpe: 8,
-      date: "2026-11-25"
+      loggedAt: 0
     };
     expect(formatSet(set, 2)).toBe('Set 2: 140 kg × 5 @ RPE 8');
   });
@@ -112,7 +112,7 @@ describe('groupByExercise', () => {
     weightKg: 100,
     reps: 5,
     rpe: 8,
-    date: "2026-11-25"
+    loggedAt: 0
   });
 
   it('returns no groups for no sets', () => {
@@ -149,8 +149,8 @@ describe('groupByExercise', () => {
   })
 
   describe('removeSet', () => {
-    const squat: LoggedSet = { id: "1", exercise: "Squat", weightKg: 100, reps: 5, rpe: 8, date: "2026-11-25" };
-    const bench: LoggedSet = { id: "2", exercise: "Bench", weightKg: 80, reps: 5, rpe: 8, date: "2026-11-25" };
+    const squat: LoggedSet = { id: "1", exercise: "Squat", weightKg: 100, reps: 5, rpe: 8, loggedAt: 0 };
+    const bench: LoggedSet = { id: "2", exercise: "Bench", weightKg: 80, reps: 5, rpe: 8, loggedAt: 0 };
     
     it('remove only the set with that id', () => {
       const result = removeSet([squat, bench], "1");
