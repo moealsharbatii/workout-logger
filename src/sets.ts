@@ -4,7 +4,7 @@ export type LoggedSet = {
   weightKg: number;
   reps: number;
   rpe: number;
-  date: string;
+  loggedAt: number; // when it was logged, in ms since 1970
 };
 
 // What the user typed into the form. Text inputs always give strings.
@@ -20,7 +20,7 @@ export type SetInput = {
 export const MAX_SETS_AT_ONCE = 10;
 
 export type ValidationResult =
-  | { ok: true; set: Omit<LoggedSet, 'id' | 'date'>; count: number }
+  | { ok: true; set: Omit<LoggedSet, 'id' | 'loggedAt'>; count: number }
   | { ok: false; error: string };
 
 export function validateSet(input: SetInput): ValidationResult {
